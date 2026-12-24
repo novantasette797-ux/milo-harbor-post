@@ -7,14 +7,19 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <canvas aria-label="Harbor town delivery game"></canvas>
-  <section id="intro">
-    <small>★ &nbsp; SPECIAL DELIVERY &nbsp; ★</small>
-    <h1>Milo's<br>Harbor Post</h1>
-    <p>Six parcels. One seaside festival.</p>
-    <button id="play-btn">▶ &nbsp; Play</button>
+  <canvas aria-label="Explore Songbird Bay as Milo the fox postman"></canvas>
+  <section id="welcome">
+    <small>✦ &nbsp; SONGBIRD BAY &nbsp; ✦</small>
+    <h1>Milo’s<br>Harbor Post</h1>
+    <p>Six stamps until the festival!</p>
+    <button id="play-btn">Play</button>
   </section>
-  <button hidden id="rematch-btn">Play Again</button>
+  <section id="results" hidden>
+    <small>★ &nbsp; ROUTE COMPLETE &nbsp; ★</small>
+    <h2>Mail delivered!</h2>
+    <p id="stats"></p>
+    <button id="rematch-btn">Play Again</button>
+  </section>
   <script src="voices.js"></script>
   <script src="art.js"></script>
   <script src="play.js"></script>

@@ -1,58 +1,50 @@
+* { box-sizing: border-box }
 body {
   margin: 0;
-  background: #48c8de;
   overflow: hidden;
+  background: #54cddb;
   font-family: "Trebuchet MS", sans-serif;
-  color: #163c50;
-  text-align: center;
-}
-section, button {
-  border: 4px solid #173e53;
-  box-shadow: 0 7px #173e53;
-  border-radius: 32px;
-}
-section, #rematch-btn {
-  position: absolute;
-  left: 50%;
-  top: 46%;
-  transform: translate(-50%, -50%);
-}
-section {
-  padding: 32px;
-  background: #fff8df;
-  width: min(370px, 75vw);
-}
-h1 {
-  margin: 16px 0;
-  font: 1000 clamp(34px, 6vw, 60px)/1 sans-serif;
-  letter-spacing: -3px;
-}
-small, p {
-  font-weight: bold;
-}
-small {
-  letter-spacing: 3px;
-  color: #bb4235;
-}
-button {
-  cursor: pointer;
-  background: #ffcb46;
-  color: inherit;
-  font: bold 23px sans-serif;
-  padding: 12px 44px;
-}
-button:hover {
-  background: #ffe381;
-}
-#rematch-btn {
-  top: 79%;
-  font-size: min(23px, 3vh, 2.2vw);
-  padding: min(12px, 1vh) 4vw;
-}
-canvas {
-  display: block;
-  width: 100vw;
-  height: 100dvh;
+  color: #183953;
   touch-action: none;
   user-select: none;
 }
+canvas { display: block; width: 100vw; height: 100dvh }
+section {
+  position: fixed;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  background: #fff9df;
+  border: 4px solid;
+  box-shadow: 0 7px #17394d, 0 14px 26px #10425f40;
+  padding: min(4vh, 32px) 24px;
+  width: min(380px, 78vw);
+  border-radius: 28px;
+  text-align: center;
+}
+small { color: #ba4235; letter-spacing: 2px; font-weight: 900 }
+h1, h2 { margin: .2em 0; line-height: 1; letter-spacing: -.04em }
+h1 { font-size: min(58px, 10vw, 14vh) }
+p { font-weight: bold; font-size: min(16px, 3.6vw) }
+button {
+  background: #ffcf49;
+  color: inherit;
+  border: 3px solid;
+  border-radius: 50px;
+  box-shadow: 0 4px;
+  font-family: inherit;
+  font-size: min(22px, 5vh);
+  font-weight: bold;
+  padding: .4em 2em;
+  cursor: pointer;
+}
+button:hover { background: #ffe483 }
+button:active { transform: translateY(3px); box-shadow: 0 1px }
+#results {
+  top: 77%;
+  padding: min(1.6vh, 14px);
+  width: min(440px, 90vw);
+  font-size: min(16px, 2.2vh);
+}
+#stats { margin: .55em 0; font-size: min(3.4vw, 2.5vh, 17px) }
+#results button { font-size: min(3vh, 20px) }

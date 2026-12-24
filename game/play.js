@@ -1,551 +1,481 @@
-const V = window.PostVoices
-const canvas = c.canvas
-const intro = document.querySelector('#intro')
-const replay = document.querySelector('#rematch-btn')
-const places = [
-  ['BAKERY',925,355], ['HARBOR',1280,650], ['GARDEN',510,940],
-  ['LIGHTHOUSE',1500,430], ['MUSIC STAGE',2140,580], ['MARKET',805,665],
-  ['POST OFFICE',450,425], ['HOUSE',148,620], ['HOUSE',722,170],
-  ['HOUSE',1230,210], ['HOUSE',1090,980], ['HOUSE',2370,775]
-]
-const friends = places.slice(0,6).map(([,x,y])=>[x-55,y+70])
-friends[1]=[1380,712]
-friends[3]=[1370,396]
-const post = [450,476], bike = [418,596]
-const docks = [[1650,680],[1880,680]]
-const shells = [
-  [215,335],[674,350],[990,510],[1190,420],[1560,553],[1470,875],
-  [800,925],[315,840],[591,634],[1990,475],[2310,550],[2130,812]
-]
-const keys = new Set()
-let W,H,zoom,camX,camY,t=0,last=0,elapsed=0
-let s,player,collected,dialog,particles,crossing,drag,shot,stepTimer
-let audio,muted=false
-
-function reset(phase='play') {
-  window.gameState = s = {phase,quest:0,stamps:0,shells:0}
-  player = {x:540,y:520,bike:false,carry:false}
-  collected = new Set()
-  elapsed=t=stepTimer=0
-  particles=[]
-  dialog=crossing=drag=shot=null
-  keys.clear()
-  intro.hidden=phase!=='intro'
-  replay.hidden=true
-}
-
-function resize() {
-  zoom=Math.min(innerWidth/1220,innerHeight/730)
-  W=canvas.width=Math.round(innerWidth/zoom)
-  H=canvas.height=Math.round(innerHeight/zoom)
-  c.lineJoin=c.lineCap='round'
-  if(shot) draw()
-}
-
-function distance([x,y]) {
-  return hypot(player.x-x,player.y-y)
-}
-
-function island() {
-  return player.x>1765
-}
-
-function target() {
-  if(!player.carry && !island()) return [...post,'Post Office']
-  if(!player.carry) return [...docks[1],'Town ferry']
-  if(island()!==(s.quest===4)) {
-    return [...docks[+island()],island()?'Town ferry':'Island ferry']
+(() => {
+  const {c,ink,cream,red,gold,colors,rect,dot,path,label,at,sign,flags,
+    house,tree,parcel,animal,bike,boat,shell}=window.BayArt
+  const V=window.PostVoices, canvas=c.canvas
+  const id=s=>document.getElementById(s)
+  const buildings=[
+    [500,530,'POST OFFICE',red],[910,420,'BAKERY','#ed8752'],
+    [1040,735,'MARKET','#22af98'],[1280,920,'HARBOR','#488bd0'],
+    [1540,705,'LIGHTHOUSE',red],[1010,205,'GARDEN','#ee7890'],
+    [2490,880,'MUSIC STAGE','#a774cf']
+  ]
+  const lands=[[40,10,1620,1340,160],[2190,610,600,620,170]]
+  const piers=[[1590,910,245,100],[2015,910,235,100]]
+  const docks=[[1790,960],[2060,960]]
+  const visits=[[892,499],[1630,960],[1145,262],[1430,754],[2540,982],[1040,837]]
+  const bundle=[535,601], wheels=[355,612]
+  const treasures=[[680,465],[1150,580],[1450,1050],[490,825],[800,1100],
+    [1340,370],[650,217],[230,417],[2320,785],[2650,1040],[2450,1150],[990,920]]
+  const groves=[[255,485],[303,435],[638,380],[704,344],[1184,488],[1250,434],
+    [375,790],[421,855],[720,900],[792,857],[1190,1120],[1240,1170],[285,1080],
+    [1532,1190],[580,240],[1330,237],[2315,902],[2640,834],[2690,880],[2300,1115]]
+  const roads=[
+    [190,615,755,615,755,485,1200,485,1200,275,870,275],
+    [755,615,755,827,1150,827,1150,966,1630,966],
+    [1040,832,1040,1120,460,1120,460,615],
+    [1425,965,1425,508,1200,508],[2220,960,2460,960,2460,1120]
+  ]
+  const keys=new Set()
+  const state=window.gameState={}
+  let x,y,q,phase,bag,cycle,riding,island,found,time,elapsed,dialog,until
+  let shot,trip,drag,muted=false,audio,burst,origin,W,H,scale,cx,cy
+  const distance=([a,b])=>Math.hypot(x-a,y-b)
+  function updateState() {
+    Object.assign(state,{phase,quest:Math.min(6,q+1),stamps:q,shells:found.size})
   }
-  return [...friends[s.quest],V.quests[s.quest].name]
-}
-
-// Nonmusical Web Audio effects. Each click, footfall or bell has its own envelope.
-function sound(hz,duration,volume=.055) {
-  if(muted || !audio || shot) return
-  const osc=audio.createOscillator()
-  const gain=audio.createGain()
-  osc.frequency.value=hz
-  gain.gain.value=volume
-  gain.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+duration)
-  osc.connect(gain).connect(audio.destination)
-  osc.start()
-  osc.stop(audio.currentTime+duration)
-}
-
-function bell() {
-  sound(1250,.52)
-  sound(2730,.24,.025)
-}
-
-function say(message) {
-  dialog={...message,until:t+4.3}
-}
-
-function burst(x,y,n=55) {
-  for(let i=0;i<n;i++) {
-    particles.push({x,y,vx:sin(i*71)*220,vy:-120-i%13*25,life:1.6})
+  function say(words) {
+    dialog=words
+    until=time+4.4
   }
-}
-
-// Select the nearest usable object, including friends visited out of order.
-function action() {
-  const options = friends.slice(0,5).map((p,i)=>[p,'Talk',i])
-  if(!player.bike) options.push([bike,'Pick up bike','bike'])
-  if(!player.carry) options.push([post,'Pick up parcel','post'])
-  options.push([docks[+island()],'Board ferry','boat'])
-  if(player.carry && distance(friends[s.quest])<106) {
-    return ['Deliver',s.quest]
+  function reset(mode='playing') {
+    phase=mode
+    q=time=elapsed=0
+    x=468
+    y=625
+    shot=trip=drag=null
+    keys.clear()
+    burst=-10
+    origin=[x,y]
+    bag=cycle=riding=island=false
+    found=new Set()
+    id('welcome').hidden=mode!=='start'
+    id('results').hidden=true
+    say(V.fox('ready'))
+    updateState()
   }
-  options.sort((a,b)=>distance(a[0])-distance(b[0]))
-  if(distance(options[0][0])<106) return options[0].slice(1)
-}
-
-function interact() {
-  if(shot || crossing || s.phase!=='play') return
-  const choice=action()
-  if(!choice) return say({name:'Milo',lines:[V.tip(s.quest,player.carry)]})
-  const id=choice[1]
-  bell()
-  if(id==='bike') {
-    player.bike=true
-    say(V.say('bike'))
-  } else if(id==='post') {
-    player.carry=true
-    say(V.say('pickup'))
-  } else if(id==='boat') {
-    crossing={start:t,from:+island()}
-    say(V.say(island()?'returnTrip':'dock'))
-  } else {
-    say(V.visit(id,s.quest,player.carry))
-    if(choice[0]!=='Deliver') return
-    burst(player.x,player.y-50)
-    s.stamps=++s.quest
-    if(s.quest===6) {
-      s.phase='win'
-      player={x:805,y:770}
-      replay.hidden=false
-      drag=null
+  function celebrate() {
+    burst=time
+    origin=[x,y]
+  }
+  function finish() {
+    phase='won'
+    q=6
+    x=1040
+    y=850
+    riding=false
+    celebrate()
+    const clock=Math.floor(elapsed/60)+':'+String(Math.floor(elapsed%60)).padStart(2,'0')
+    id('stats').textContent='Time '+clock+'   •   Shells '+found.size+'/12   •   Stamps 6/6'
+    id('results').hidden=false
+    updateState()
+  }
+  function target() {
+    if(!bag) return [bundle,'Parcel']
+    if((q===4)!==island) return [docks[+island],'Ferry']
+    return [visits[q],V.stops[q].name]
+  }
+  function bell() {
+    if(muted||!audio) return
+    const now=audio.currentTime
+    for(const freq of [920,2250,3610]) {
+      const wave=audio.createOscillator(), gain=audio.createGain()
+      wave.frequency.value=freq
+      gain.gain.setValueAtTime(60/freq,now)
+      gain.gain.exponentialRampToValueAtTime(.0001,now+760/freq)
+      wave.connect(gain).connect(audio.destination)
+      wave.start()
+      wave.stop(now+1)
     }
   }
-}
-
-function inputAudio() {
-  if(!audio && window.AudioContext) audio=new AudioContext()
-  audio?.resume()
-}
-function start() {
-  inputAudio()
-  reset()
-  say(V.say('start'))
-}
-document.querySelector('#play-btn').onclick=replay.onclick=start
-onresize=resize
-onkeydown=e=>{
-  if(e.repeat) return
-  inputAudio()
-  const key=e.key.toLowerCase()
-  if(key==='enter' && (shot || s.phase!=='play')) return start()
-  if(key==='m') muted=!muted
-  if(key==='e' || key===' ') interact()
-  keys.add(key)
-}
-onkeyup=e=>keys.delete(e.key.toLowerCase())
-onblur=()=>{ keys.clear(); drag=null }
-canvas.onpointerdown=e=>{
-  if(shot) return start()
-  canvas.setPointerCapture(e.pointerId)
-  drag={x:e.clientX,y:e.clientY,dx:0,dy:0}
-}
-canvas.onpointermove=e=>{
-  if(!drag) return
-  drag.dx=e.clientX-drag.x
-  drag.dy=e.clientY-drag.y
-}
-canvas.onpointerup=()=>{
-  if(drag && hypot(drag.dx,drag.dy)<7) interact()
-  drag=null
-}
-canvas.onpointercancel=()=>drag=null
-
-// Use the same shoreline and building footprints for walking and trail planning.
-const clamp=(v,a,b)=>Math.max(a,Math.min(v,b))
-function clearAt(x,y) {
-  const town=x>=60 && x<=1580 && y>=70 && y<=1100
-  const isle=x>=1950 && x<=2480 && y>=330 && y<=930
-  const pier=y>=642 && y<=716 &&
-    ((x>=1570 && x<=1665) || (x>=1865 && x<=1960))
-  if(!town && !isle && !pier) return false
-  return !places.some(([,bx,by])=>
-    hypot(x-clamp(x,bx-102,bx+102),y-clamp(y,by-120,by))<21)
-}
-
-function update(dt) {
-  if(shot) return
-  t+=dt
-  if(s.phase!=='play') return
-  elapsed+=dt
-  if(crossing) {
-    const f=clamp((t-crossing.start)/1.7,0,1)
-    const a=docks[crossing.from], b=docks[1-crossing.from]
-    player.x=a[0]+(b[0]-a[0])*(1-cos(f*PI))/2
-    player.y=680
-    if(f===1) crossing=null
-    return
-  }
-  const down=(a,b)=>+(keys.has(a)||keys.has(b))
-  let dx=down('arrowright','d')-down('arrowleft','a')
-  let dy=down('arrowdown','s')-down('arrowup','w')
-  if(drag && hypot(drag.dx,drag.dy)>7) {
-    dx=drag.dx
-    dy=drag.dy
-  }
-  const len=hypot(dx,dy)
-  player.walk=!!len
-  player.ride=player.bike && keys.has('shift')
-  if(len) {
-    const speed=dt*(player.ride?445:235)/len
-    const {x,y}=player
-    if(clearAt(x+dx*speed,y)) player.x+=dx*speed
-    if(clearAt(player.x,y+dy*speed)) player.y+=dy*speed
-    if(t>stepTimer) {
-      sound(player.ride?330:132,.09,.028)
-      stepTimer=t+.23
+  function unlock() {
+    if(window.AudioContext) {
+      audio ||= new AudioContext()
+      if(audio.state==='suspended') audio.resume()
     }
+    shot=null
   }
-  shells.forEach((p,i)=>{
-    if(!collected.has(i) && distance(p)<42) {
-      collected.add(i)
-      s.shells=collected.size
-      sound(1720,.32)
-      burst(...p,12)
-      if(s.shells===12) say(V.say('shell'))
+  function act() {
+    if(phase!=='playing'||trip) return
+    if(!cycle&&distance(wheels)<85) {
+      cycle=true
+      say(V.fox('bike'))
+    } else if(distance(docks[+island])<90) {
+      trip={start:time,from:[x,y],to:docks[+!island]}
+      say(V.fox(island?'homeward':'sailing'))
+    } else if(distance(target()[0])<96) {
+      if(!bag) {
+        bag=true
+        say(V.fox('loaded'))
+      } else if(q===5) finish()
+      else {
+        say(V.receipt(q++))
+        celebrate()
+      }
+    } else {
+      const near=visits.findIndex(p=>distance(p)<96)
+      say(near<0?V.fox('wrong'):V.greeting(near,q))
+      return
     }
-  })
-  particles=particles.filter(p=>{
-    p.x+=p.vx*dt
-    p.y+=p.vy*dt
-    p.vy+=500*dt
-    return (p.life-=dt)>0
-  })
-}
-
-function panel(x,y,w,h) {
-  box(x,y+5,w,h,'#16334d55',22)
-  box(x,y,w,h,cream,22,ink,4)
-}
-
-function map(route) {
-  local(W-310,20,()=>{
-    panel(0,0,288,196)
-    box(9,9,270,178,'#45c9df',15)
-    box(17,39,164,121,'#a9df70',15,cream,4)
-    box(215,70,56,75,'#a9df70',11,cream,4)
-    sign('HARBOR MAP',144,18,teal,154)
-    const project=([x,y])=>[14+x*.102,32+y*.116]
-    const names=['Bake','Port','Garden','Light','Stage','Market','Post']
-    names.forEach((name,i)=>{
-      const [x,y]=project(places[i].slice(1))
-      oval(x,y,5,5,ink,cream,2)
-      label(name,x,y-12,12)
-    })
-    ribbon(route.map(project),'#ef5b24',3,[4,5])
-    oval(...project([player.x,player.y]),7,7,red,white)
-    label('N ↑',253,50,14)
-    label('~   Songbird Bay   ~',135,174,14)
-  })
-}
-
-function hud(route) {
-  map(route)
-  panel(20,20,257,309)
-  box(30,30,237,45,ink,15)
-  label('✉   Harbor Post',148,53,23,cream)
-  V.quests.forEach(({name},i)=>{
-    const y=99+i*36
-    if(i===s.quest) box(30,y-17,236,34,gold,11)
-    const done=i<s.quest
-    oval(53,y,12,12,done?teal:cream,done?teal:ink,2)
-    label(done?'✓':i+1,53,y+1,15,done?white:ink)
-    label(name,75,y+1,18,done?teal:ink,'left')
-  })
-  label('DELIVERY ROUND',146,311,13,teal)
-  panel(20,342,257,50)
-  label('★ '+s.stamps+'/6',75,368,21,'#c44933')
-  label('Shells '+s.shells+'/12',203,368,18,teal)
-  const hints='WASD / Arrows / Drag • Move    |    Shift • Bike'+
-    '    |    E / Space / Tap • Action'
-  box(W/2-450,H-58,900,44,ink,20)
-  label(hints+'    |    M • '+(muted?'Unmute':'Mute'),W/2,H-35,17,cream)
-  if(s.phase==='win') return
-  const choice=action()
-  if(dialog && dialog.until>t) {
-    const x=shot && s.quest===1 ? W-271 : W/2
-    panel(x-249,H-183,498,110)
-    sign(dialog.name,x,H-181,teal,205)
-    dialog.lines.forEach((line,i)=>label(line,x,H-139+29*i,21))
-  } else {
-    const hint=choice?'E  •  '+choice[0]:V.tip(s.quest,player.carry)
-    sign(hint,W/2,H-94,teal,Math.max(200,hint.length*10+28))
+    bell()
+    updateState()
   }
-}
-
-function bunting(x,y,w) {
-  path([[x,y],[x+w/2,y+23],[x+w,y]],null,ink,3)
-  for(let i=0;i<16;i++) {
-    const a=x+i*w/16, b=y+23*(1-Math.abs(i-8)/8)
-    path([[a,b],[a+23,b],[a+12,b+29]],[red,gold,teal,cream][i%4])
+  function inside(a,b,[l,t,w,h,r=0]) {
+    const dx=Math.max(0,Math.abs(a-l-w/2)-w/2+r)
+    const dy=Math.max(0,Math.abs(b-t-h/2)-h/2+r)
+    return dx*dx+dy*dy<=r*r
   }
-}
-
-function world(route) {
-  scenery()
-  if(s.phase!=='win') bunting(540,267,290)
-  bunting(1930,360,430)
-  const won=s.phase==='win'
-  if(!won) {
-    ribbon(route,'#ad5c20',11,[16,15])
-    ribbon(route,'#ffcf21',7,[16,15])
-  } else {
-    bunting(470,378,670)
-    sign('★   HARBOR DAY FESTIVAL   ★',805,451,red,365)
-  }
-  friends.slice(0,5).forEach(([x,y],i)=>{
-    if(shot && !won && Math.abs(x-shot.center[0])*shot.scale>W/2-40) return
-    if(won) {
-      x=805+[-246,-147,98,195,285][i]
-      y=757+[8,-24,-23,2,16][i]
-    }
-    local(x,y,()=>animal(i,t+i),1.04)
-  })
-  const p=player
-  if(crossing) local(p.x,p.y+20,()=>boat(t,true))
-  local(p.x,p.y,()=>animal(5,t,p.carry,p.ride,p.walk),1.18)
-  if(!won && !crossing) {
-    const [x,y,name]=target()
-    const h=y-(!p.carry?60:s.quest===1?95:101)+sin(t*4)*5
-    path([[x-15,h-17],[x+15,h-17],[x,h]],gold,ink)
-    sign(name,x,h-39,red,190)
-  }
-  for(const p of particles) {
-    box(p.x,p.y,8,11,[gold,red,white,teal][Math.abs(Math.floor(p.vx))%4],2)
-  }
-}
-
-function celebrate() {
-  // Leave the Garden stall visible to the left of the results.
-  const x=W/2+150
-  for(let i=0;i<165;i++) {
-    local((i*93.51+sin(t+i)*23)%W,(i*i*11+t*85)%H,()=>{
-      c.rotate(i+t)
-      box(-4,-7,8,14,[gold,red,white,teal,'#f993ee'][i%5],2)
+  function free(a,b) {
+    if(!lands.some(p=>inside(a,b,p))&&!piers.some(p=>inside(a,b,p))) return false
+    return !buildings.some(([l,t,s])=>{
+      const tower=s==='LIGHTHOUSE'
+      return Math.abs(a-l)<(tower?65:108)&&b>t-(tower?188:139)&&b<t+14
     })
   }
-  panel(x-271,H*.60,542,85)
-  const greeting=dialog && t<dialog.until ? 'Festival • '+dialog.lines[0] : V.festival[3]
-  label(greeting,x,H*.60+25,25,teal)
-  const time=Math.floor(elapsed/60)+'m '+Math.floor(elapsed%60)+'s'
-  label(time+'     •     '+s.shells+'/12 shells     •     6/6 stamps',x,H*.60+58,20)
-}
-
-// Breadth-first distances from the destination, rebuilt only on a new address.
-let address,links
-function visible([x,y],[a,b]) {
-  const steps=Math.ceil(hypot(a-x,b-y)/9)
-  for(let j=1;j<steps;j++) {
-    if(!clearAt(x+(a-x)*j/steps,y+(b-y)*j/steps)) return false
+  const down=(a,b)=>Number(keys.has(a)||keys.has(b))
+  function step(dt) {
+    if(shot)return
+    time+=dt
+    if(phase!=='playing')return
+    elapsed+=dt
+    if(trip) {
+      const p=Math.min(1,(time-trip.start)/2)
+      x=trip.from[0]*(1-p)+trip.to[0]*p
+      y=trip.from[1]*(1-p)+trip.to[1]*p
+      if(p===1) {
+        trip=null
+        island=!island
+      }
+      return
+    }
+    let u=down('ArrowRight','KeyD')-down('ArrowLeft','KeyA')
+    let v=down('ArrowDown','KeyS')-down('ArrowUp','KeyW')
+    if(drag?.moved) {
+      u=drag.u
+      v=drag.v
+    }
+    riding=cycle&&down('ShiftLeft','ShiftRight')
+    const speed=(riding?420:226)*dt/Math.max(1,Math.hypot(u,v))
+    if(free(x+u*speed,y))x+=u*speed
+    if(free(x,y+v*speed))y+=v*speed
+    treasures.forEach((p,i)=>{
+      if(!found.has(i)&&distance(p)<35) {
+        found.add(i)
+        bell()
+        if(found.size===12)say(V.fox('collection'))
+        updateState()
+      }
+    })
   }
-  return true
-}
-
-function trail() {
-  const end=target().slice(0,2)
-  const start=[player.x,player.y]
-  if(crossing || visible(start,end)) return [start,end]
-  if(address!==String(end)) {
-    address=String(end)
-    links=new Map()
-    const queue=[end]
-    links.set(address,null)
-    for(const point of queue) {
-      for(const [dx,dy] of [[1,0],[0,1],[-1,0],[0,-1]]) {
-        const next=[point[0]+dx*25,point[1]+dy*25]
-        if(!links.has(String(next)) && clearAt(...next)) {
-          links.set(String(next),point)
-          queue.push(next)
+  function start() {
+    unlock()
+    reset()
+    bell()
+  }
+  id('play-btn').onclick=start
+  id('rematch-btn').onclick=start
+  window.onkeydown=e=>{
+    if(e.repeat)return
+    unlock()
+    keys.add(e.code)
+    if(e.code==='Enter')start()
+    if(e.code==='KeyM') {
+      muted=!muted
+      bell()
+    }
+    if(e.code==='Space'||e.code==='KeyE') {
+      e.preventDefault()
+      if(phase==='start')start()
+      else act()
+    }
+  }
+  window.onkeyup=e=>keys.delete(e.code)
+  window.onblur=()=>{keys.clear();drag=null}
+  canvas.onpointerdown=e=>{
+    unlock()
+    canvas.setPointerCapture(e.pointerId)
+    drag={a:e.clientX,b:e.clientY}
+  }
+  canvas.onpointermove=e=>{
+    if(!drag)return
+    drag.u=e.clientX-drag.a
+    drag.v=e.clientY-drag.b
+    drag.moved=Math.hypot(drag.u,drag.v)>7
+  }
+  canvas.onpointerup=()=>{
+    if(drag&&!drag.moved)act()
+    drag=null
+  }
+  canvas.onpointercancel=()=>drag=null
+  let cache='',trail=[]
+  function route() {
+    const [[a,b]]=target()
+    const snap=n=>Math.round(n/25)*25
+    const l=snap(x),t=snap(y),key=[l,t,a,b].join()
+    if(key!==cache) {
+      cache=key
+      const queue=[[l,t,null]], seen=new Set()
+      trail=[]
+      for(let i=0;i<queue.length;i++) {
+        const node=queue[i], [u,v]=node
+        if(Math.hypot(a-u,b-v)<32) {
+          for(let n=node;n[2];n=n[2])trail.unshift(n[0],n[1])
+          break
+        }
+        for(const [dx,dy] of [[25,0],[0,25],[-25,0],[0,-25],
+          [25,25],[-25,25],[25,-25],[-25,-25]]) {
+          const m=u+dx,n=v+dy,k=m*2000+n
+          if(!seen.has(k)&&free(m,n)) {
+            seen.add(k)
+            queue.push([m,n,node])
+          }
         }
       }
     }
+    return [x,y,...trail,a,b]
   }
-  let near=end, best=Infinity
-  for(const p of links.values()) {
-    if(!p) continue
-    const d=distance(p)
-    if(d<best && visible(start,p)) {
-      best=d
-      near=p
+  function scenery() {
+    rect(cx-W/2,cy-H/2,W,H,0,'#39bfd1')
+    for(let j=-30;j<55;j++)for(let i=-14;i<42;i++) {
+      const a=i*107+44*Math.sin(j*4)+8*Math.cos(time+j)
+      const b=j*47+9*Math.sin(i+time)
+      path([a,b,a+9,b+3,a+18,b,a+27,b+3],null,'#a4f7ee',3)
     }
-  }
-  const route=[start]
-  while(String(near)!==address) {
-    const next=links.get(String(near))
-    if(!visible(route.at(-1),next)) route.push(near)
-    near=next
-  }
-  return [...route,end]
-}
-
-function ribbon(points,color,width,dash) {
-  c.setLineDash(dash)
-  path(points,null,color,width)
-  c.setLineDash([])
-}
-
-function draw() {
-  const win=s.phase==='win'
-  const center=shot?.center || (win?[805,703]:[player.x,player.y-42])
-  const route=win?[]:trail()
-  const scale=shot?.scale || 1
-  camX=center[0]-W/(2*scale)
-  camY=center[1]-H/(2*scale)
-  local(-camX*scale,-camY*scale,()=>world(route),scale)
-  if(win) celebrate()
-  hud(route)
-}
-
-function gulls() {
-  for(let i=0;i<6;i++) {
-    const x=(i*277+t*38)%(W+80)-40,y=68+i*62+sin(t+i)*15
-    const wing=sin(6*t+i)*6-6
-    const bird=[[x-15,y+wing],[x-6,y-6],[x,y],[x+6,y-6],[x+15,y+wing]]
-    path(bird,null,'#285e7277',6)
-    path(bird,null,white,4)
-  }
-}
-
-// Keep capture independent of the previous run, including motion and clocks.
-window.__shot=name=>{
-  const views={
-    town:[0,546,517,685,395,0,.87],
-    harbor:[1,1535,620,1440,450,3],
-    island:[4,2212,695,2180,615,7],
-    festival:[6,805,770,805,703,12]
-  }
-  const [q,x,y,a,b,n,scale=1]=views[name]
-  reset(q===6?'win':'play')
-  shot={center:[a,b],scale}
-  muted=false
-  t=1.25
-  elapsed=156
-  Object.assign(player,{x,y,carry:q<6,bike:q>0})
-  s.quest=s.stamps=q
-  for(let i=0;i<n;i++) collected.add(q===1 && i===2 ? 4 : i)
-  s.shells=n
-  if(q===0) say(V.say('town'))
-  if(q===1 || q===4) say(V.visit(q,q,true))
-  replay.hidden=q!==6
-  draw()
-}
-
-function frame(now) {
-  update(Math.min(.04,(now-last)/1000))
-  last=now
-  if(!shot) draw()
-  requestAnimationFrame(frame)
-}
-
-resize()
-reset('intro')
-requestAnimationFrame(frame)
-
-function land(x,y,w,h) {
-  for(const [pad,color] of [[48,'#75e1df'],[33,'#eefef7'],[27,'#ffda88'],[0,'#91d965']]) {
-    box(x-pad,y-pad,w+pad*2,h+pad*2,color,56+pad)
-  }
-  // Little clumps of grass and wildflowers.
-  for(let i=0;i<w*h/2400;i++) {
-    const a=x+35+(i*197.31)%(w-70), b=y+40+(i*i*31.2)%(h-80)
-    path([[a-5,b-4],[a,b],[a+4,b-6]],null,'#65c45c',3)
-    if(i%4===0) {
-      oval(a,b-6,6,5,i%8?cream:'#ff8682')
-      oval(a,b-6,2,2,gold)
-    }
-  }
-}
-
-function road(points,width=105) {
-  path(points,null,'#ead08b',width+9)
-  path(points,null,'#ffe4a9',width)
-  for(let i=1;i<points.length;i++) {
-    const [x,y]=points[i-1], [a,b]=points[i]
-    const n=hypot(a-x,b-y)/20
-    for(let k=1;k<n;k++) {
-      oval(x+(a-x)*k/n+sin(k*42)*36,y+(b-y)*k/n+cos(k*37)*34,6,3,'#f5d294')
-    }
-  }
-}
-
-function scenery() {
-  c.fillStyle='#31bedb'
-  const scale=shot?.scale || 1
-  c.fillRect(camX,camY,W/scale,H/scale)
-  for(let i=0;i<600;i++) {
-    const x=(i*237.71)%3400-400+sin(t+i)*8,y=(i*i*17.21)%2100-500
-    path([[x,y],[x+10,y+4],[x+20,y],[x+30,y+4]],null,'#abf6ff99',3)
-  }
-  land(45,55,1550,1060)
-  land(1935,315,560,630)
-  road([[145,700],[310,510],[660,510],[920,420],[1210,420],[1430,510]])
-  road([[430,475],[430,780],[804,780],[1190,680],[1560,680]])
-  road([[676,228],[676,762]])
-  road([[1180,272],[1180,876]])
-  road([[430,780],[430,1005]])
-  road([[1440,510],[1440,680]])
-  road([[1970,680],[2200,680],[2220,866]])
-  oval(810,753,155,89,'#ffd185')
-  oval(810,753,133,72,'#ffe7af')
-  for(const [x,y] of docks) {
-    const left=x<1700?x-130:x-22
-    for(let j=0;j<8;j++) {
-      box(left+j*20,y-53,20,105,'#e69a54',4,'#ae6137',2)
-    }
-    for(const a of [left,left+154]) {
-      for(const b of [y-55,y+48]) oval(a,b,10,10,'#ffc480',wood)
-    }
-  }
-  for(const [x,y] of [[1730,432],[1810,925],[1690,195],[2050,242],[1710,1080]]) {
-    local(x,y,()=>boat(t+x))
-  }
-  if(!crossing) local(island()?1810:1720,693,()=>boat(t,true))
-  for(const [,x,y] of places) {
-    for(const d of [-1,1]) {
-      if((x===2370 || x===1500) && d===-1) continue
-      local(x+d*148,y-12,tree,.86)
-    }
-  }
-  local(camX,camY,gulls,1/scale)
-  for(const [name,x,y] of places) local(x,y,()=>building(name,t))
-  local(388,462,()=>{
-    shade(21)
-    box(-7,-35,14,35,ink)
-    box(-20,-62,40,42,red,9,ink)
-    box(-14,-54,28,6,ink)
-    label('✉',0,-35,19,cream)
-  })
-  if(!player.bike) local(...bike,()=>{
-    for(const x of [-26,26]) oval(x,-14,16,16,cream,ink,4)
-    path([[-26,-14],[-14,-36],[2,-14],[-26,-14],[15,-30],[26,-14]],null,red,5)
-    path([[18,-27],[11,-45],[22,-45]],null,ink,4)
-    sign('BIKE',0,-67,teal,74)
-  })
-  shells.forEach(([x,y],i)=>{
-    if(collected.has(i)) return
-    local(x,y,()=>{
-      shade(17)
-      for(let j=-2;j<=2;j++) {
-        oval(j*5,-11+Math.abs(j)*2,6,10,'#ff9b93','#ae514e',1.5)
+    for(const [a,b,w,h,r] of lands) {
+      for(const [d,f] of [[28,'#69e3dd'],[14,cream],[8,'#ffe3a1'],[-26,'#97d975']]) {
+        rect(a-d,b-d,w+2*d,h+2*d,r+d,f)
       }
-      box(-8,-6,16,6,cream,4)
-      label('✦',15,-24+sin(t*4+i)*4,21,white)
+    }
+    for(let i=0;i<950;i++) {
+      const a=100+(i*1531%2650),b=70+(i*i*37+i*13)%1210
+      if(!lands.some(([l,t,w,h,r])=>inside(a,b,[l+48,t+48,w-96,h-96,r])))continue
+      path([a-5,b-5,a,b,a+4,b-7],null,'#70bd66',3)
+      if(i%4===0)dot(a,b-6,4,4,colors[i%5])
+    }
+    for(const p of roads)path(p,null,'#edbb77',91)
+    for(const p of roads)path(p,null,'#ffda94',84)
+    for(const [a,b,w,h] of piers) {
+      rect(a,b,w,h,6,'#945c41',ink)
+      for(let i=0;i<w-8;i+=20) {
+        rect(a+i,b,18,h-4,3,'#e19c60')
+        for(const j of [9,83])dot(a+i+9,b+j,2,2,'#95533d')
+      }
+      for(const i of [10,w-12])for(const j of [0,100]) {
+        rect(a+i-8,b+j-24,16,32,5,'#99583c',ink)
+        dot(a+i,b+j-24,10,6,'#fec48a',ink)
+      }
+    }
+    for(const [a,b] of [[1770,670],[1950,815],[1870,1150],[2260,520],[2900,930]]) {
+      boat(a,b,time+a)
+    }
+    if(trip)boat(x,y+30,time,true)
+    else boat(island?1970:1880,1002,time,true)
+    for(const [a,b] of [[530,338],[849,610],[1250,680],[2340,689]])flags(a,b,242)
+    for(const g of groves)tree(...g,1.15)
+    for(const p of buildings)house(p)
+    for(let i=0;i<22;i++) {
+      const a=821+i%4*26,b=105+Math.floor(i/4)*21
+      dot(a,b,11,8,'#4aa25b')
+      dot(a,b-6,8,8,colors[i%5])
+      dot(a,b-6,3,3,gold)
+    }
+  }
+  function dashed(p,small=false) {
+    c.save()
+    c.setLineDash(small?[4,5]:[12,15])
+    c.lineDashOffset=-time*(small?9:27)
+    path(p,null,small?ink:'#b76b24',small?3:10)
+    path(p,null,small?cream:'#ffdf38',small?1:6)
+    c.restore()
+  }
+  function actors() {
+    const won=phase==='won'
+    if(!won&&!trip)dashed(route())
+    treasures.forEach(([a,b],i)=>{
+      if(!found.has(i))shell(a,b,time+i)
     })
-  })
-}
+    if(!cycle) {
+      bike(...wheels)
+      sign('BIKE',355,543,75,gold)
+    }
+    if(!bag)parcel(535,585)
+    const crowd=[]
+    visits.slice(0,5).forEach(([a,b],i)=>{
+      const j=[-3,-2,-1,1,2][i]
+      if(won)crowd.push([x+j*74-12,y+56+12*Math.abs(j),V.stops[i].kind])
+      else crowd.push([a,b,V.stops[i].kind])
+    })
+    if(!won) {
+      crowd.push([640+55*Math.sin(time*.6),765,'rabbit'])
+      crowd.push([1200,1060+40*Math.sin(time),'bear'])
+      crowd.push([2640+30*Math.cos(time),1140,'cat'])
+    }
+    crowd.push([x,y,'fox'])
+    crowd.sort((a,b)=>a[1]-b[1])
+    for(const [a,b,k] of crowd) {
+      const player=k==='fox'
+      const pace=player&&(keys.size||drag?.moved)?10:2
+      animal(a,b,k,time*pace+a*.01,player&&bag&&!won,player&&riding&&!trip)
+    }
+    if(won) {
+      flags(745,486,590)
+      rect(800,499,480,60,16,red,ink,4)
+      label(V.festival.banner,1040,531,34,cream)
+    } else if(!trip) {
+      const [[a,b],s]=target()
+      const h=b-(s==='Parcel'||s==='Ferry'?54:112)+5*Math.sin(time*4)
+      path([a-14,h-16,a+14,h-16,a,h],gold,ink)
+      sign(s,a,h-40,Math.max(90,s.length*11+24),'#ce3937','white')
+    }
+    for(let i=0;i<6;i++) {
+      const a=1690+i*136+Math.sin(time*.45+i)*75,b=570+i%3*85
+      const w=6*Math.sin(time*4+i)
+      path([a-14,b-w,a-6,b-3,a,b+3,a+6,b-3,a+14,b-w],null,'white',4)
+    }
+    for(let i=1;i<=160;i++) {
+      const age=won?(time+i*.731)%3:time-burst
+      if(age<0||age>3)continue
+      const a=origin[0]+Math.sin(i*74)*(won?490:age*145)
+      const b=origin[1]+(won?age*218-435:age*(175*age-255-i%9*20)-30)
+      at(a,b,1,()=>{
+        c.rotate(age*5+i)
+        rect(-4,-7,8,14,2,colors[i%5])
+      })
+    }
+  }
+  function panel(a,b,w,h) {
+    rect(a,b+5,w,h,19,'#16385066')
+    rect(a,b,w,h,19,cream,ink,3)
+  }
+  function ledger() {
+    panel(18,18,253,334)
+    rect(20,20,249,58,[16,16,0,0],ink)
+    rect(37,37,32,22,4,gold)
+    path([38,38,53,50,68,38],null,ink,3)
+    label('Harbor Post',82,50,26,cream,'left')
+    V.stops.forEach(({quest},i)=>{
+      const b=100+i*34
+      if(q===i)rect(26,b-16,237,32,9,'#ffda65')
+      dot(47,b,11,11,i<q?'#128673':cream,ink,2)
+      label(i<q?'✓':i+1,47,b+1,15,i<q?'white':ink)
+      label(quest,69,b+1,18,i<q?'#267769':ink,'left')
+    })
+    path([32,295,256,295],null,'#dfc89d',2)
+    label('Stamps '+q+'/6',82,322,17,'#ba3831')
+    label('Shells '+found.size+'/12',201,322,17,'#136d80')
+  }
+  function chart() {
+    panel(0,0,294,242)
+    label('HARBOR MAP',147,23,19)
+    rect(8,43,278,191,13,'#74d9e1')
+    const X=a=>19+a*.09,Y=b=>60+b*.109
+    for(const [a,b,w,h] of lands) {
+      rect(X(a),Y(b),w*.09,h*.109,18,'#a9db72',cream,4)
+    }
+    for(const [a,b,w] of piers)rect(X(a),Y(b),w*.09,7,1,'#af7647')
+    if(q<6) {
+      const [a,b]=target()[0]
+      dashed([X(x),Y(y),X(a),Y(b)],true)
+      dot(X(a),Y(b),5,5,gold,ink,2)
+    }
+    const names=['Post','Bake','Market','Port','Light','Garden','Stage']
+    const pos=[[48,110],[104,101],[91,143],[130,181],[163,123],[98,72],[246,143]]
+    names.forEach((s,i)=>{
+      const [a,b]=pos[i]
+      rect(a-s.length*4-3,b-10,s.length*8+6,19,5,cream)
+      label(s,a,b,13)
+    })
+    label('Songbird Bay',218,79,16,'#175675')
+    dot(X(x),Y(y),8,8,red,'white',3)
+  }
+  function hud() {
+    ledger()
+    at(W-312,18,1,chart)
+    const bar='WASD / Arrows / Drag   Move      •      Shift   Bike      •      '+
+      'E / Space / Tap   Interact      •      M   '+(muted?'Unmute':'Mute')+
+      '      •      Enter   Restart'
+    panel(W/2-536,H-62,1072,46)
+    label(bar,W/2,H-38,18,ink,'center',1038)
+    if(phase==='playing'&&time<until) {
+      const a=W/2-268,b=H-198
+      panel(a,b,536,116)
+      rect(a+17,b-13,178,34,11,'#c83837',ink)
+      label(dialog.name,a+106,b+5,18,cream,'center',163)
+      dialog.lines.forEach((s,i)=>label(s,W/2,b+46+i*36,22,ink,'center',505))
+    } else if(phase==='playing'&&!trip) {
+      let hint=''
+      if(distance(target()[0])<96)hint='E / Tap  •  '+target()[1]
+      if(distance(docks[+island])<90)hint='E / Tap  •  Board ferry'
+      if(!cycle&&distance(wheels)<85)hint='E / Tap  •  Take bike'
+      if(hint)sign(hint,W/2,H-101,286,gold)
+    }
+  }
+  const scenes={
+    town:[0,0,555,630,710,590],
+    harbor:[1,3,1549,969,1610,809],
+    island:[4,7,2445,995,2360,889],
+    festival:[6,12,1040,850,1040,850]
+  }
+  function draw() {
+    c.setTransform(canvas.width/W,0,0,canvas.height/H,0,0)
+    c.lineJoin=c.lineCap='round'
+    cx=x
+    cy=y
+    if(shot) {
+      cx=scenes[shot][4]
+      cy=scenes[shot][5]
+      if(shot==='harbor')cx-=(W-1280)/2
+    }
+    if(phase==='start') {
+      cx=730
+      cy=560
+    }
+    c.save()
+    c.translate(W/2-cx,H/2-cy)
+    scenery()
+    actors()
+    c.restore()
+    hud()
+  }
+  function resize() {
+    const ratio=Math.min(devicePixelRatio||1,2)
+    canvas.width=Math.round(innerWidth*ratio)
+    canvas.height=Math.round(innerHeight*ratio)
+    scale=Math.min(innerWidth/1280,innerHeight/800)
+    W=innerWidth/scale
+    H=innerHeight/scale
+    draw()
+  }
+  window.__shot=name=>{
+    if(!Object.hasOwn(scenes,name))return
+    reset()
+    shot=name
+    const [completed,count,a,b]=scenes[name]
+    q=completed
+    found=new Set(Array.from({length:count},(_,i)=>i))
+    x=a
+    y=b
+    bag=true
+    island=name==='island'
+    time=1.25
+    elapsed=204
+    if(q===6)finish()
+    else say(q?V.visit(q):V.fox('loaded'))
+    updateState()
+    draw()
+    return {...state}
+  }
+  let last=performance.now()
+  function frame(now) {
+    const dt=Math.min(.045,(now-last)/1000)
+    last=now
+    if(!shot) {
+      step(dt)
+      draw()
+    }
+    requestAnimationFrame(frame)
+  }
+  reset('start')
+  window.onresize=resize
+  resize()
+  requestAnimationFrame(frame)
+})()

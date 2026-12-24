@@ -1,208 +1,215 @@
-// Each handoff supplies the next parcel and a clue to its destination.
 window.PostVoices = (() => {
   const milo = {
-    start: [
-      "First stop, the red mailbox!",
-      "Let's get this festival rolling."
+    ready: [
+      "The morning mail is in!",
+      "Pick up the bundle by the blue door."
     ],
-    pickup: [
-      "A tin of cinnamon for Baker Bear!",
-      "Follow the gold trail to the bakery."
-    ],
-    bike: [
-      "My wheels! Hold Shift to pedal.",
-      "Ring twice for fresh bread!"
-    ],
-    dock: [
-      "All aboard for Songbird Isle!",
-      "Keep those letters dry."
-    ],
-    returnTrip: [
-      "Back to the market!",
-      "Just one more stamp to go."
-    ],
-    town: [
+    loaded: [
       "First parcel on board!",
       "Follow the gold trail to Baker Bear."
     ],
+    bike: [
+      "Two wheels and a shiny little bell!",
+      "Hold Shift to pedal faster."
+    ],
     shell: [
-      "Twelve shells!",
-      "A whole pocketful of ocean."
+      "Another treasure from the tide.",
+      "It sounds just like Songbird Bay."
+    ],
+    collection: [
+      "Twelve shells, twelve different stripes!",
+      "Just enough for a festival necklace."
+    ],
+    sailing: [
+      "All aboard the Merry Minnow!",
+      "Next stop, the island stage."
+    ],
+    homeward: [
+      "Cast off for the mainland!",
+      "I can see the harbor flags already."
+    ],
+    walking: [
+      "A sea breeze and an open road.",
+      "Let's see who needs the post today."
+    ],
+    wrong: [
+      "Let me check the address.",
+      "The next stop is marked in gold."
+    ],
+    shore: [
+      "My paws aren't made for paddling.",
+      "The ferry leaves from the long pier."
+    ],
+    ending: [
+      "That's the last invitation!",
+      "Meet everyone at the market."
     ]
   }
 
-  const bear = {
-    name: "Baker Bear",
-    place: "Bakery",
-    item: "Cinnamon tin",
-    hint: "Look for the striped awning.",
-    before: [
-      "There's a tin waiting at the post.",
-      "My buns need a pinch of spice!"
-    ],
-    delivery: [
-      "Cinnamon! Just in time for the buns.",
-      "Take this warm batch to Cat Fisher."
-    ],
-    after: [
-      "One bun for the road, Milo?",
-      "Mind the crumbs in your bag!"
-    ],
-    festival: "The first bun is yours!"
-  }
-
-  const cat = {
-    name: "Cat Fisher",
-    place: "Harbor",
-    item: "Cinnamon buns",
-    hint: "Find the ferry pier.",
-    before: [
-      "Smell that sea breeze?",
-      "I wish it smelled more like buns."
-    ],
-    delivery: [
-      "Warm buns for my hungry crew!",
-      "Bring these sea peas to Rabbit."
-    ],
-    after: [
-      "The little ferry goes to the stage.",
-      "Look for its golden pennant."
-    ],
-    festival: "Even the gulls are dancing!"
-  }
-
-  const rabbit = {
-    name: "Rabbit Gardener",
-    place: "Garden",
-    item: "Sea peas",
-    hint: "Head for the flower beds.",
-    before: [
-      "I'm planting a seaside patch.",
-      "All I need now are seeds."
-    ],
-    delivery: [
-      "Sea peas! They'll climb the fence.",
-      "Take these blooms to the keeper."
-    ],
-    after: [
-      "Come back in spring.",
-      "We'll have peas up to our ears!"
-    ],
-    festival: "A daisy for your cap!"
-  }
-
-  const penguin = {
-    name: "Penguin Keeper",
-    place: "Lighthouse",
-    item: "Sunflowers",
-    hint: "Look for the red stripes.",
-    before: [
-      "A hundred steps to the lantern.",
-      "It's lonely up there."
-    ],
-    delivery: [
-      "Sunshine for my window!",
-      "Ferry this horn to Frog at the stage."
-    ],
-    after: [
-      "The ferry leaves from the harbor.",
-      "I'll wave from the lantern room."
-    ],
-    festival: "I can see our lights from miles away!"
-  }
-
-  const frog = {
-    name: "Frog Musician",
-    place: "Music Stage",
-    item: "Brass horn",
-    hint: "Board the harbor ferry.",
-    before: [
-      "I've got a stage and an audience.",
-      "Now where's my horn?"
-    ],
-    delivery: [
-      "My horn! Let the show begin!",
-      "Ferry the festival flag to Market."
-    ],
-    after: [
-      "I'll follow in the next boat.",
-      "Save a dance for me!"
-    ],
-    festival: "Three cheers for our post fox!"
-  }
-
-  const market = {
-    name: "Festival",
-    place: "Market Square",
-    item: "Festival flag",
-    hint: "Return to the market stall.",
-    before: [
-      "We're waiting for the flag.",
-      "Frog has it on Songbird Isle."
-    ],
-    delivery: [
-      "The flag is flying!",
-      "Everyone made it to the square."
-    ],
-    after: [
-      "Six parcels signed and sealed.",
-      "See you next summer!"
-    ],
-    festival: "Happy Harbor Day!"
-  }
-
-  const quests = [
-    bear,
-    cat,
-    rabbit,
-    penguin,
-    frog,
-    market
+  const stops = [
+    {
+      name: "Baker Bear",
+      quest: "Baker Bear",
+      place: "Bakery",
+      kind: "bear",
+      gift: "A parcel of cinnamon",
+      hello: [
+        "Smell those buns, Milo?",
+        "There's one ingredient missing."
+      ],
+      thanks: [
+        "Cinnamon! Now they're festival buns.",
+        "Take the next parcel to Cat Fisher."
+      ],
+      later: [
+        "The buns are cooling on the sill.",
+        "I saved the biggest one for you."
+      ],
+      cheer: "Warm buns for the whole bay!"
+    },
+    {
+      name: "Cat Fisher",
+      quest: "Cat Fisher",
+      place: "Harbor",
+      kind: "cat",
+      gift: "A spool of golden thread",
+      hello: [
+        "Ahoy, Milo! Mind the ropes.",
+        "Is that my golden thread?"
+      ],
+      thanks: [
+        "Just right for sewing our flags!",
+        "Rabbit's waiting in the garden."
+      ],
+      later: [
+        "One more stitch and up they go.",
+        "Watch the flags catch the wind!"
+      ],
+      cheer: "Three cheers for the flag crew!"
+    },
+    {
+      name: "Rabbit Gardener",
+      quest: "Rabbit Gardener",
+      place: "Garden",
+      kind: "rabbit",
+      gift: "A roll of sky blue ribbon",
+      hello: [
+        "A bouquet for every table!",
+        "Now to tie them all together."
+      ],
+      thanks: [
+        "Ribbon as blue as the bay!",
+        "Penguin needs you at the lighthouse."
+      ],
+      later: [
+        "The bees did half the work.",
+        "They'll get a thank-you bouquet too."
+      ],
+      cheer: "Daisies for your cap, Milo!"
+    },
+    {
+      name: "Penguin Keeper",
+      quest: "Penguin Keeper",
+      place: "Lighthouse",
+      kind: "penguin",
+      gift: "A box of lantern glass",
+      hello: [
+        "Welcome up to the point!",
+        "See the island over there?"
+      ],
+      thanks: [
+        "Our lantern will shine for miles!",
+        "Ride the ferry to Frog Musician."
+      ],
+      later: [
+        "Look for the red ferry roof.",
+        "Cat can show you the way."
+      ],
+      cheer: "Let the lights shine!"
+    },
+    {
+      name: "Frog Musician",
+      quest: "Frog Musician",
+      place: "Music Stage",
+      kind: "frog",
+      gift: "A silver tuning fork",
+      hello: [
+        "You made it across the bay!",
+        "Ready for our sound check?"
+      ],
+      thanks: [
+        "A perfect pitch! I'll bring the band.",
+        "Ferry back to the Market for the party!"
+      ],
+      later: [
+        "Our instruments are all packed.",
+        "See you by the market stalls!"
+      ],
+      cheer: "One, two, three, hop!"
+    },
+    {
+      name: "Harbor Day",
+      quest: "Market Festival",
+      place: "Market",
+      kind: "party",
+      gift: "The final stamp",
+      hello: [
+        "The tables are set.",
+        "Bring the postbag to the market!"
+      ],
+      thanks: [
+        "Every friend is here at last.",
+        "Happy Harbor Day, Milo!"
+      ],
+      later: [
+        "The flags are flying.",
+        "The whole bay is celebrating!"
+      ],
+      cheer: "To our favorite fox!"
+    }
   ]
 
-  const festival = [
-    "Harbor Day!",
-    "Special delivery complete",
-    "Six stamps for Milo",
-    "The whole town says thanks!"
-  ]
-
-  // Dialogue is selected from quest progress so visits out of order are safe.
-  function visit(index, current, carrying) {
-    const friend = quests[index]
-    let lines = friend.before
-    if (index < current) lines = friend.after
-    if (index === current && carrying) lines = friend.delivery
-    return {
-      name: friend.name,
-      lines
-    }
+  const festival = {
+    banner: "HARBOR DAY FESTIVAL",
+    welcome: "Everyone made it!",
+    toasts: stops.map(stop => stop.cheer),
+    farewell: "See you on the morning round!"
   }
 
-  function say(key) {
-    return {
-      name: "Milo",
-      lines: milo[key]
-    }
+  function speak(name, lines) {
+    return { name, lines }
   }
 
-  function tip(index, carrying) {
-    if (!carrying) return "Pick up mail at the Post Office"
-    const task = quests[index]
-    if (!task) return festival[1]
-    return task.item + " • " + task.hint
+  function fox(key) {
+    return speak("Milo", milo[key])
   }
 
-  function cheers() {
-    return quests.map(friend => friend.festival)
+  function visit(index, moment = "hello") {
+    const host = stops[index]
+    return speak(host.name, host[moment])
+  }
+
+  function address(index) {
+    const host = stops[index]
+    return host.name + " • " + host.place
+  }
+
+  function receipt(index) {
+    return visit(index, "thanks")
+  }
+
+  function greeting(index, completed) {
+    return visit(index, completed > index ? "later" : "hello")
   }
 
   return {
-    quests,
+    milo,
+    stops,
     festival,
+    fox,
     visit,
-    say,
-    tip,
-    cheers
+    greeting,
+    receipt,
+    address
   }
 })()
